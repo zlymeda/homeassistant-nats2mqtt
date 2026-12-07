@@ -2,10 +2,13 @@ package executor
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/zlymeda/homeassistant-nats2mqtt/entity"
+	"github.com/zlymeda/homeassistant-nats2mqtt/observable"
 )
 
 func startService(t *testing.T, nc *nats.Conn) (*nats.Subscription, context.CancelFunc, <-chan struct{}) {
@@ -69,4 +72,68 @@ func TestService_StartReturnsPromptlyOnCancel(t *testing.T) {
 		t.Fatal("Start did not return within 500ms of cancel")
 	}
 	t.Logf("returned after %v", time.Since(start))
+}
+
+func TestService_StartWaitsForInFlightCommandsAndDropsLateOnes(t *testing.T) {
+	nc, _ := startTestNATS(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	svc := New(ctx, Origin{Name: originName}, nc)
+	reg := svc.AddDevice(testDevice())
+
+	started := make(chan struct{}, 4)
+	release := make(chan struct{})
+	var presses atomic.Int32
+	if err := reg.AddButton(&entity.Button{
+		Meta: observable.NewSingle(entity.Meta{Id: "slow", Name: "Slow"}),
+		Press: func() error {
+			presses.Add(1)
+			started <- struct{}{}
+			<-release
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		svc.Start()
+		close(done)
+	}()
+
+	subject := Topic(originName, testDeviceID, "button", "slow", "cmd")
+	if err := nc.Publish(subject, []byte("PRESS")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("command not started")
+	}
+
+	cancel()
+	if err := nc.Publish(subject, []byte("PRESS")); err != nil {
+		t.Fatal(err)
+	}
+	if err := nc.Flush(); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-done:
+		t.Fatal("Start returned while a command was in flight")
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Start did not return after the command finished")
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := presses.Load(); n != 1 {
+		t.Fatalf("presses = %d, want 1 (command after cancel must be dropped)", n)
+	}
 }

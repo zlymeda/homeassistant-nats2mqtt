@@ -25,6 +25,9 @@ type EntityRegistry struct {
 
 	mutex sync.Mutex
 
+	cmdMutex sync.Mutex
+	commands sync.WaitGroup
+
 	entities []entity.Entity
 
 	topicPrefix    string

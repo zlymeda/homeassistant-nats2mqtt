@@ -48,7 +48,11 @@ type Service struct {
 	updates chan struct{}
 }
 
+// Start returns only after the command callbacks still running at ctx end
+// have finished, so callers can tear down what those callbacks use.
 func (s *Service) Start() {
+	defer s.waitCommands()
+
 	if err := RegisterBridgeMapping(s.nc, s.origin.Name); err != nil {
 		slog.Error("registering bridge mapping", slog.String("origin", s.origin.Name), slog.Any("err", err))
 	}
@@ -122,6 +126,19 @@ func (s *Service) Start() {
 		case <-s.updates:
 			publishDiscovery()
 		}
+	}
+}
+
+func (s *Service) waitCommands() {
+	s.mutex.Lock()
+	devices := make([]*EntityRegistry, 0, len(s.devices))
+	for _, dev := range s.devices {
+		devices = append(devices, dev)
+	}
+	s.mutex.Unlock()
+
+	for _, dev := range devices {
+		dev.waitCommands()
 	}
 }
 

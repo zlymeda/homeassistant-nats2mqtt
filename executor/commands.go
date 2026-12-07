@@ -11,9 +11,15 @@ func (s *EntityRegistry) monitorCommandsOn(cmdTopic string, callback func([]byte
 	sub, err := s.nc.Subscribe(cmdTopic, func(msg *nats.Msg) {
 		cmd := string(msg.Data)
 
+		if !s.trackCommand() {
+			slog.Warn("command dropped, service stopping", slog.String("topic", cmdTopic), slog.String("cmd", cmd))
+			return
+		}
+
 		slog.Info("command", slog.String("topic", cmdTopic), slog.String("cmd", cmd))
 
 		go func(msg *nats.Msg) {
+			defer s.commands.Done()
 			err := callback(msg.Data)
 			if err != nil {
 				slog.Warn("command failed",
@@ -36,6 +42,24 @@ func (s *EntityRegistry) monitorCommandsOn(cmdTopic string, callback func([]byte
 	}()
 
 	return nil
+}
+
+func (s *EntityRegistry) trackCommand() bool {
+	s.cmdMutex.Lock()
+	defer s.cmdMutex.Unlock()
+	if s.ctx.Err() != nil {
+		return false
+	}
+	s.commands.Add(1)
+	return true
+}
+
+// waitCommands holds cmdMutex while waiting so no Add races the Wait; commands
+// arriving meanwhile block, then see ctx done and are dropped.
+func (s *EntityRegistry) waitCommands() {
+	s.cmdMutex.Lock()
+	defer s.cmdMutex.Unlock()
+	s.commands.Wait()
 }
 
 func createCallback(entityType string, callback map[string]func() error) func([]byte) error {

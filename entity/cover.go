@@ -4,12 +4,22 @@ import "github.com/zlymeda/homeassistant-nats2mqtt/observable"
 
 var _ Metadata = CoverMeta{}
 
+const (
+	CoverPositionTopic    = `pos`
+	CoverSetPositionTopic = `set_pos`
+	CoverTiltStatusTopic  = `tilt_status`
+	CoverTiltCommandTopic = `tilt_cmd`
+)
+
 type CoverMeta struct {
 	Meta
 
 	SupportStop  bool
 	SupportOpen  bool
 	SupportClose bool
+
+	SupportPosition bool
+	SupportTilt     bool
 }
 
 func (c CoverMeta) GetId() string {
@@ -21,7 +31,14 @@ func (c CoverMeta) GetName() string {
 }
 
 func (c CoverMeta) GetExtraTopics() []string {
-	return []string{CommandTopic}
+	topics := []string{CommandTopic}
+	if c.SupportPosition {
+		topics = append(topics, CoverPositionTopic, CoverSetPositionTopic)
+	}
+	if c.SupportTilt {
+		topics = append(topics, CoverTiltStatusTopic, CoverTiltCommandTopic)
+	}
+	return topics
 }
 
 func (c CoverMeta) ToHaDiscovery(dev Device) map[string]any {
@@ -55,4 +72,9 @@ type Cover struct {
 	Open  func() error
 	Close func() error
 	Stop  func() error
+
+	Position    observable.Observable[int]
+	SetPosition func(int) error
+	Tilt        observable.Observable[int]
+	SetTilt     func(int) error
 }

@@ -6,7 +6,14 @@ type Discovery struct {
 	Device entity.Device `json:"dev"`
 	Origin Origin        `json:"o"`
 
+	Availability     []Availability `json:"avty,omitempty"`
+	AvailabilityMode string         `json:"avty_mode,omitempty"`
+
 	Entities map[string]map[string]any `json:"cmps"`
+}
+
+type Availability struct {
+	Topic string `json:"t"`
 }
 
 type Origin struct {

@@ -78,11 +78,19 @@ func (s *EntityRegistry) PublishDiscovery() error {
 		entities[path] = values
 	}
 
-	cfg, err := json.Marshal(Discovery{
+	discovery := Discovery{
 		Device:   s.device,
 		Origin:   s.origin,
 		Entities: entities,
-	})
+	}
+	for _, subject := range s.device.Availability {
+		discovery.Availability = append(discovery.Availability, Availability{Topic: natsTopicToMqtt(subject)})
+	}
+	if len(discovery.Availability) > 0 {
+		discovery.AvailabilityMode = "all"
+	}
+
+	cfg, err := json.Marshal(discovery)
 
 	if err != nil {
 		return fmt.Errorf("failed to marshal JSON device %s config: %w", devId, err)
@@ -221,10 +229,10 @@ func (s *EntityRegistry) publishRaw(meta entity.Metadata, subTopic string, data 
 
 func (s *EntityRegistry) register(e entity.Entity) {
 	s.mutex.Lock()
-	defer s.mutex.Unlock()
-
 	s.entities = append(s.entities, e)
+	s.mutex.Unlock()
 
+	// Not under the mutex: monitorObservable takes it to append to publishState.
 	s.monitorState(e)
 	s.monitorAttributes(e)
 	s.monitorDiscovery(e)
@@ -232,9 +240,11 @@ func (s *EntityRegistry) register(e entity.Entity) {
 }
 
 func monitorObservable[T any](s *EntityRegistry, meta observable.Observable[entity.Metadata], obs observable.Observable[T], publish func(state T) error) {
+	s.mutex.Lock()
 	s.publishState = append(s.publishState, func() error {
 		return publish(obs.Current())
 	})
+	s.mutex.Unlock()
 
 	monitorChanges(s, meta, obs, publish)
 }

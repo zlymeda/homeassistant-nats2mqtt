@@ -2,6 +2,8 @@ package executor
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -77,4 +79,34 @@ func TestMonitorObservable_PublishesInitialState(t *testing.T) {
 
 	reg.PublishStates()
 	time.Sleep(200 * time.Millisecond)
+}
+
+func TestRegistry_PublishStatesWhileAddingEntities(t *testing.T) {
+	nc, _ := startTestNATS(t)
+	reg := newTestRegistry(t, nc)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := range 500 {
+			c := baseCover()
+			c.Meta = observable.NewSingle(entity.Meta{Id: fmt.Sprintf("blind%d", i), Name: "Blind"})
+			c.Position = observable.NewSingle(i)
+			if err := reg.AddCover(c); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range 500 {
+			if err := reg.PublishStates(); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	wg.Wait()
 }

@@ -10,4 +10,6 @@ type Device struct {
 	SerialNumber    string `json:"sn"`
 	SoftwareVersion string `json:"sw"`
 	HardwareVersion string `json:"hw"`
+
+	Availability []string `json:"-"`
 }

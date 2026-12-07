@@ -73,7 +73,9 @@ func (s *Service) Start() {
 		for i := range 10 {
 			if err := s.PublishDiscovery(); err != nil {
 				slog.Error("publishing discovery", slog.Any("err", err), slog.Int("attempt", i+1))
-				microSleep()
+				if !microSleep(s.ctx) {
+					return
+				}
 				continue
 			}
 
@@ -81,20 +83,26 @@ func (s *Service) Start() {
 		}
 
 		// give HA time to subscribe on the topics
-		time.Sleep(5 * time.Second)
+		if !sleep(s.ctx, 5*time.Second) {
+			return
+		}
 
 		publishStates()
 	}
 
-	_, _ = s.nc.Subscribe("homeassistant.status", func(msg *nats.Msg) {
+	sub, err := s.nc.Subscribe("homeassistant.status", func(msg *nats.Msg) {
 		status := string(msg.Data)
-		if status != "online" {
+		if status != "online" || s.ctx.Err() != nil {
 			return
 		}
 
 		// Run in a separate goroutine to avoid blocking the NATS message handler.
 		go publishDiscovery()
 	})
+	if err != nil {
+		slog.Error("subscribing to homeassistant.status", slog.Any("err", err))
+	}
+	defer sub.Unsubscribe()
 
 	publishDiscovery()
 
@@ -107,8 +115,9 @@ func (s *Service) Start() {
 			publishStates()
 
 		case <-retry:
-			microSleep()
-			publishStates()
+			if microSleep(s.ctx) {
+				publishStates()
+			}
 
 		case <-s.updates:
 			publishDiscovery()
@@ -141,6 +150,15 @@ func (s *Service) PublishStates() error {
 	return errs
 }
 
-func microSleep() {
-	time.Sleep((400 + time.Duration(rand.IntN(300))) * time.Millisecond)
+func microSleep(ctx context.Context) bool {
+	return sleep(ctx, (400+time.Duration(rand.IntN(300)))*time.Millisecond)
+}
+
+func sleep(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
 }

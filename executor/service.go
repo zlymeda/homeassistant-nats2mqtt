@@ -49,6 +49,10 @@ type Service struct {
 }
 
 func (s *Service) Start() {
+	if err := RegisterBridgeMapping(s.nc, s.origin.Name); err != nil {
+		slog.Error("registering bridge mapping", slog.String("origin", s.origin.Name), slog.Any("err", err))
+	}
+
 	retry := make(chan struct{}, 1)
 
 	doRetry := func() {

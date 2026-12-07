@@ -58,6 +58,10 @@ func (m Meta) ToHaDiscovery(dev Device, platform string) map[string]any {
 		"uniq_id": uniqueId,
 	}
 
+	// Home Assistant 2025.10 replaced object_id with default_entity_id; obj_id stays for older versions.
+	if m.ObjectId != "" {
+		result["def_ent_id"] = platform + "." + m.ObjectId
+	}
 	if m.DeviceClass != "" {
 		result["dev_cla"] = m.DeviceClass
 	}

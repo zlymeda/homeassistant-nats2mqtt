@@ -45,7 +45,7 @@ func TestMeta_ToHaDiscovery(t *testing.T) {
 			platform: "sensor",
 			check: func(m map[string]any) bool {
 				return m["p"] == "sensor" && m["name"] == "Sensor 1" &&
-					m["obj_id"] == "obj1" && m["uniq_id"] == "uid1"
+					m["obj_id"] == "obj1" && m["def_ent_id"] == "sensor.obj1" && m["uniq_id"] == "uid1"
 			},
 		},
 		{
@@ -116,7 +116,8 @@ func TestMeta_ToHaDiscovery(t *testing.T) {
 			},
 			platform: "sensor",
 			check: func(m map[string]any) bool {
-				return m["obj_id"] == "Test Device_sensor2" &&
+				_, hasDefault := m["def_ent_id"]
+				return !hasDefault && m["obj_id"] == "Test Device_sensor2" &&
 					m["uniq_id"] == "dev-1_sensor2"
 			},
 		},

@@ -1,6 +1,9 @@
 package executor
 
 import (
+	"encoding/json"
+	"fmt"
+
 	"github.com/zlymeda/homeassistant-nats2mqtt/entity"
 	"github.com/zlymeda/homeassistant-nats2mqtt/observable"
 )
@@ -28,7 +31,7 @@ func (s *EntityRegistry) AddAlarm(e *entity.Alarm) error {
 		Attributes: e.Attributes,
 	})
 
-	commands := map[string]func() error{
+	commands := map[string]func(code string) error{
 		"ARM_AWAY":          e.ArmAway,
 		"ARM_HOME":          e.ArmHome,
 		"ARM_NIGHT":         e.ArmNight,
@@ -37,12 +40,22 @@ func (s *EntityRegistry) AddAlarm(e *entity.Alarm) error {
 		"DISARM":            e.Disarm,
 	}
 
-	meta := alarmMeta.Current()
+	cmdTopic := s.fullTopic(alarmMeta.Current(), entity.CommandTopic)
+	return s.monitorCommandsLogged(cmdTopic, func(payload []byte) string { return parseAlarmCommand(payload).Action }, func(payload []byte) error {
+		cmd := parseAlarmCommand(payload)
+		fce := commands[cmd.Action]
+		if fce == nil {
+			return fmt.Errorf("alarm command not bound: %s", cmd.Action)
+		}
+		return fce(cmd.Code)
+	})
+}
 
-	cmdTopic := s.fullTopic(meta, entity.CommandTopic)
-	if err := s.monitorCommandsOn(cmdTopic, createCallback("alarm", commands)); err != nil {
-		return err
+// parseAlarmCommand also accepts the bare action HA sent before the entity advertised a command template.
+func parseAlarmCommand(payload []byte) entity.AlarmCommand {
+	var cmd entity.AlarmCommand
+	if json.Unmarshal(payload, &cmd) != nil || cmd.Action == "" {
+		return entity.AlarmCommand{Action: string(payload)}
 	}
-
-	return nil
+	return cmd
 }

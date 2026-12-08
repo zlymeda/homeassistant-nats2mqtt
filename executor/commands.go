@@ -8,8 +8,13 @@ import (
 )
 
 func (s *EntityRegistry) monitorCommandsOn(cmdTopic string, callback func([]byte) error) error {
+	return s.monitorCommandsLogged(cmdTopic, func(payload []byte) string { return string(payload) }, callback)
+}
+
+// monitorCommandsLogged logs each command as describe renders it, so a payload carrying a secret stays out of the logs.
+func (s *EntityRegistry) monitorCommandsLogged(cmdTopic string, describe func([]byte) string, callback func([]byte) error) error {
 	sub, err := s.nc.Subscribe(cmdTopic, func(msg *nats.Msg) {
-		cmd := string(msg.Data)
+		cmd := describe(msg.Data)
 
 		if !s.trackCommand() {
 			slog.Warn("command dropped, service stopping", slog.String("topic", cmdTopic), slog.String("cmd", cmd))

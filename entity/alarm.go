@@ -10,7 +10,7 @@ var _ Metadata = AlarmMeta{}
 type SupportedFeaturesList []string
 
 // AddIfNotNull appends the feature to the list if the function is not nil
-func (s *SupportedFeaturesList) AddIfNotNull(fn func() error, feature string) {
+func (s *SupportedFeaturesList) AddIfNotNull(fn func(code string) error, feature string) {
 	if fn != nil {
 		*s = append(*s, feature)
 	}
@@ -41,12 +41,23 @@ func (a AlarmMeta) ToHaDiscovery(dev Device) map[string]any {
 	result["cod_arm_req"] = false
 	result["cod_dis_req"] = false
 	result["cod_trig_req"] = false
+	// HA forwards a code from the service call or the card, never requiring one; text allows names as well as PINs.
+	result["code"] = "REMOTE_CODE_TEXT"
+	result["cmd_tpl"] = alarmCommandTemplate
 
 	if len(a.SupportedFeatures) > 0 {
 		result["supported_features"] = a.SupportedFeatures
 	}
 
 	return result
+}
+
+const alarmCommandTemplate = `{"action":"{{ action }}","code":{{ (code or '') | tojson }}}`
+
+// AlarmCommand is the payload alarmCommandTemplate renders.
+type AlarmCommand struct {
+	Action string `json:"action"`
+	Code   string `json:"code"`
 }
 
 type AlarmState string
@@ -73,10 +84,11 @@ type Alarm struct {
 	State      observable.Observable[AlarmState]
 	Attributes observable.Observable[Attrs]
 
-	ArmAway         func() error
-	ArmHome         func() error
-	ArmNight        func() error
-	ArmVacation     func() error
-	ArmCustomBypass func() error
-	Disarm          func() error
+	// Each receives the code HA sent, empty when none.
+	ArmAway         func(code string) error
+	ArmHome         func(code string) error
+	ArmNight        func(code string) error
+	ArmVacation     func(code string) error
+	ArmCustomBypass func(code string) error
+	Disarm          func(code string) error
 }

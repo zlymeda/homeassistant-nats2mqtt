@@ -41,8 +41,7 @@ func (a AlarmMeta) ToHaDiscovery(dev Device) map[string]any {
 	result["cod_arm_req"] = false
 	result["cod_dis_req"] = false
 	result["cod_trig_req"] = false
-	// HA forwards a code from the service call or the card, never requiring one; text allows names as well as PINs.
-	result["code"] = "REMOTE_CODE_TEXT"
+	// No "code": the UI then never asks for one, while a code passed in a service call still reaches cmd_tpl.
 	result["cmd_tpl"] = alarmCommandTemplate
 
 	if len(a.SupportedFeatures) > 0 {

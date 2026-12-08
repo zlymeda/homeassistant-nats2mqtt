@@ -38,7 +38,6 @@ func TestAlarmDiscoveryForwardsOptionalCode(t *testing.T) {
 
 	got := alarmDiscovery(t, captureDiscovery(t, nc, reg))
 	want := map[string]any{
-		"code":        "REMOTE_CODE_TEXT",
 		"cmd_tpl":     `{"action":"{{ action }}","code":{{ (code or '') | tojson }}}`,
 		"cod_arm_req": false,
 		"cod_dis_req": false,
@@ -47,6 +46,9 @@ func TestAlarmDiscoveryForwardsOptionalCode(t *testing.T) {
 		if got[k] != v {
 			t.Errorf("%s = %#v, want %#v", k, got[k], v)
 		}
+	}
+	if code, ok := got["code"]; ok {
+		t.Errorf("code = %#v: HA would ask for a code in the UI", code)
 	}
 }
 

@@ -49,6 +49,15 @@ func TestMeta_ToHaDiscovery(t *testing.T) {
 			},
 		},
 		{
+			name:     "empty name is sent as null so HA uses the device name",
+			meta:     Meta{Id: "cover"},
+			platform: "cover",
+			check: func(m map[string]any) bool {
+				v, ok := m["name"]
+				return ok && v == nil
+			},
+		},
+		{
 			name: "with device class",
 			meta: Meta{
 				Id:          "temp",

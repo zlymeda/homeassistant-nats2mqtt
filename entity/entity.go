@@ -57,6 +57,10 @@ func (m Meta) ToHaDiscovery(dev Device, platform string) map[string]any {
 		"obj_id":  objectId,
 		"uniq_id": uniqueId,
 	}
+	// null makes HA name the entity after its device alone; "" would give "<device> " or a doubled name.
+	if m.Name == "" {
+		result["name"] = nil
+	}
 
 	// Home Assistant 2025.10 replaced object_id with default_entity_id; obj_id stays for older versions.
 	if m.ObjectId != "" {

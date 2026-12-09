@@ -264,13 +264,15 @@ func monitorChanges[T any](s *EntityRegistry, meta observable.Observable[entity.
 			case <-s.ctx.Done():
 				return
 
-			case change := <-changes:
+			case <-changes:
+				// A full buffer drops the newest notification, so the received value can be stale; Current() is never behind.
+				latest := obs.Current()
 				currentMeta := meta.Current()
-				err := publish(change)
+				err := publish(latest)
 				if err != nil {
 					slog.Error("error publishing",
 						slog.String("name", currentMeta.GetName()),
-						slog.Any("value", change),
+						slog.Any("value", latest),
 						slog.Any("err", err),
 					)
 				}

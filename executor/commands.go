@@ -23,17 +23,15 @@ func (s *EntityRegistry) monitorCommandsLogged(cmdTopic string, describe func([]
 
 		slog.Info("command", slog.String("topic", cmdTopic), slog.String("cmd", cmd))
 
-		go func(msg *nats.Msg) {
-			defer s.commands.Done()
-			err := callback(msg.Data)
-			if err != nil {
-				slog.Warn("command failed",
-					slog.String("cmd", cmd),
-					slog.String("type", cmdTopic),
-					slog.Any("error", err),
-				)
-			}
-		}(msg)
+		// Inline: NATS delivers one subscription's messages in order, so a later command never overtakes an earlier one.
+		defer s.commands.Done()
+		if err := callback(msg.Data); err != nil {
+			slog.Warn("command failed",
+				slog.String("cmd", cmd),
+				slog.String("type", cmdTopic),
+				slog.Any("error", err),
+			)
+		}
 
 	})
 

@@ -110,3 +110,73 @@ func TestRegistry_PublishStatesWhileAddingEntities(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+// A change that arrives while the fan-out buffer is full is dropped, so the last value published must come from Current().
+func TestMonitorObservable_PublishesLatestWhenChangesAreDropped(t *testing.T) {
+	nc, _ := startTestNATS(t)
+	reg := newTestRegistry(t, nc)
+	rawMeta := observable.NewSingle[entity.NumberMeta](entity.NumberMeta{Meta: entity.Meta{Id: "x", Name: "X"}})
+	meta := observable.NewMapped(rawMeta, func(m entity.NumberMeta) entity.Metadata { return m })
+	state := observable.NewSimple(context.Background(), "v0")
+
+	release := make(chan struct{})
+	var mu sync.Mutex
+	var got []string
+	monitorObservable(reg, meta, state, func(v string) error {
+		mu.Lock()
+		got = append(got, v)
+		mu.Unlock()
+		if v == "v1" {
+			<-release
+		}
+		return nil
+	})
+
+	state.Change("v1")
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(got) == 1 })
+	for i := 2; i <= 10; i++ {
+		state.Change(fmt.Sprintf("v%d", i))
+	}
+	close(release)
+
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return got[len(got)-1] == "v10" })
+}
+
+func TestMonitorCommands_RunInOrder(t *testing.T) {
+	nc, _ := startTestNATS(t)
+	reg := newTestRegistry(t, nc)
+
+	var mu sync.Mutex
+	var got []string
+	if err := reg.monitorCommandsOn("test-origin.cmd", func(p []byte) error {
+		if string(p) == "first" {
+			time.Sleep(200 * time.Millisecond)
+		}
+		mu.Lock()
+		got = append(got, string(p))
+		mu.Unlock()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = nc.Publish("test-origin.cmd", []byte("first"))
+	_ = nc.Publish("test-origin.cmd", []byte("second"))
+
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(got) == 2 })
+	mu.Lock()
+	defer mu.Unlock()
+	if got[0] != "first" || got[1] != "second" {
+		t.Fatalf("commands ran out of order: %v", got)
+	}
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met in time")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
